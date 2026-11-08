@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -32,6 +33,9 @@ type Rule struct {
 	// name of every regular file in the mounted partitions (symbolic links
 	// are not followed). The first partition, in the order they are
 	// mounted, that has a match wins; within one, the first in name order.
+	// A Find with a "/" is matched against the file's path below the
+	// partition's root instead (etc/tunning_param/*/HF_DSP_PARAM.bin), for a
+	// name that several directories hold in different versions.
 	Find string
 	// Dst is where the file appears under the target directory, a relative
 	// path whose directories are made. A Dst that ends in "/" is a directory
@@ -126,8 +130,8 @@ func plainRule(s, find, dst string) (Rule, error) {
 	if _, err := path.Match(find, ""); err != nil {
 		return Rule{}, fmt.Errorf("rule %q: %w", s, err)
 	}
-	if strings.Contains(find, "/") {
-		return Rule{}, fmt.Errorf("rule %q: FIND is a file name, not a path", s)
+	if strings.HasPrefix(find, "/") || strings.HasSuffix(find, "/") || slices.Contains(strings.Split(find, "/"), "..") || path.Clean(find) != find {
+		return Rule{}, fmt.Errorf("rule %q: a FIND path is relative to a partition's root, clean, and names files", s)
 	}
 	dirDst := strings.HasSuffix(dst, "/")
 	clean := path.Clean(dst)
@@ -221,7 +225,13 @@ func (r Rule) String() string {
 
 func (r Rule) isDir() bool { return strings.HasSuffix(r.Dst, "/") }
 
-func (r Rule) matches(name string) bool {
+// matches says whether the file at rel, its slash-separated path below a
+// partition's root, is the rule's.
+func (r Rule) matches(rel string) bool {
+	name := rel
+	if !strings.Contains(r.Find, "/") {
+		name = path.Base(rel)
+	}
 	ok, _ := path.Match(r.Find, name)
 	return ok
 }

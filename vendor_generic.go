@@ -39,18 +39,23 @@ func (genericVendor) Link(env *Env) error {
 	cfg := env.Config()
 	env.LinkExtra()
 	// One walk of each partition, in mount order.
-	var parts [][]string
+	type part struct {
+		dir   string
+		files []string
+	}
+	var parts []part
 	for _, m := range env.Mounted() {
-		parts = append(parts, env.Walk(m, cfg.MaxDepth))
+		parts = append(parts, part{m.Dir, env.Walk(m, cfg.MaxDepth)})
 	}
 	for _, rule := range cfg.Rules {
 		n := 0
 		seen := map[string]bool{}
 	search:
-		for _, files := range parts {
-			for _, f := range files {
+		for _, p := range parts {
+			for _, f := range p.files {
 				base := filepath.Base(f)
-				if !rule.matches(base) || seen[base] {
+				rel, err := filepath.Rel(p.dir, f)
+				if err != nil || !rule.matches(filepath.ToSlash(rel)) || seen[base] {
 					continue
 				}
 				if rule.Extract != nil {

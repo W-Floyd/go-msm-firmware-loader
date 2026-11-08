@@ -45,7 +45,10 @@ msm-firmware-loader --rule fw_bcmdhd.bin=brcm/brcmfmac4359-sdio.bin \
 
 `FIND` is a file name or a `path.Match` pattern (matched against the base name,
 to `--max-depth` directories down, links not followed); the first partition that
-has a match wins. A `DST` ending in `/` takes every distinct match under its
+has a match wins. A `FIND` with a `/` is matched against the path below the
+partition's root instead, for a name several directories hold in different
+versions (`etc/tunning_param/wp_daudioplus_cvev_us/HF_DSP_PARAM.bin`). A `DST`
+ending in `/` takes every distinct match under its
 own name (`--rule 'bcm*.hcd=brcm/'`). `--copy` copies instead of linking and
 unmounts the partitions afterwards, for files small enough to keep in RAM.
 

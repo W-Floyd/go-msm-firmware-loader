@@ -76,6 +76,9 @@ func TestGenericLinksFirstPartitionWins(t *testing.T) {
 		"bcm4349.hcd=brcm/BCM.hcd",
 		"bcm4349.hcd=brcm/BCM4349B1.hcd", // an alias: one file, two names
 		"missing.bin=x/missing.bin",
+		// A path picks the copy a bare name would shadow.
+		"vendor/firmware/other/bcm4349.hcd=brcm/other.hcd",
+		"vendor/*/notes/missing.txt=x/notes.txt",
 	)
 	res, err := Run(cfg)
 	if err != nil {
@@ -100,11 +103,14 @@ func TestGenericLinksFirstPartitionWins(t *testing.T) {
 	if err != nil || !strings.HasSuffix(dest, "mnt/system/vendor/firmware/bcm4349.hcd") {
 		t.Errorf("link = %q, %v", dest, err)
 	}
-	if len(res.Missing) != 1 || res.Missing[0].Find != "missing.bin" {
+	if got := read(t, filepath.Join(res.Target, "brcm/other.hcd")); !strings.HasPrefix(got, "shadowed") {
+		t.Errorf("other.hcd = %q, want the path's copy", got)
+	}
+	if len(res.Missing) != 2 || res.Missing[0].Find != "missing.bin" || res.Missing[1].Find != "vendor/*/notes/missing.txt" {
 		t.Errorf("Missing = %v", res.Missing)
 	}
-	if res.Links != 5 {
-		t.Errorf("Links = %d, want 5", res.Links)
+	if res.Links != 6 {
+		t.Errorf("Links = %d, want 6", res.Links)
 	}
 	// boot did not mount, and that is recorded, not fatal.
 	failed := 0
@@ -269,18 +275,20 @@ func TestGenericDryRunAndCompat(t *testing.T) {
 
 func TestParseRule(t *testing.T) {
 	for in, want := range map[string]Rule{
-		"fw.bin=brcm/fw.bin":   {Find: "fw.bin", Dst: "brcm/fw.bin"},
-		" a = b//c/ ":          {Find: "a", Dst: "b/c/"},
-		"bcm*.hcd=brcm/":       {Find: "bcm*.hcd", Dst: "brcm/"},
-		"x=./y/../z":           {Find: "x", Dst: "z"},
-		"89359.clm_blob=a/b.c": {Find: "89359.clm_blob", Dst: "a/b.c"},
+		"fw.bin=brcm/fw.bin":     {Find: "fw.bin", Dst: "brcm/fw.bin"},
+		" a = b//c/ ":            {Find: "a", Dst: "b/c/"},
+		"bcm*.hcd=brcm/":         {Find: "bcm*.hcd", Dst: "brcm/"},
+		"x=./y/../z":             {Find: "x", Dst: "z"},
+		"89359.clm_blob=a/b.c":   {Find: "89359.clm_blob", Dst: "a/b.c"},
+		"a/b=c":                  {Find: "a/b", Dst: "c"},
+		"etc/*/HF.bin=fm/hf.bin": {Find: "etc/*/HF.bin", Dst: "fm/hf.bin"},
 	} {
 		got, err := ParseRule(in)
 		if err != nil || got != want {
 			t.Errorf("ParseRule(%q) = %v, %v; want %v", in, got, err, want)
 		}
 	}
-	for _, in := range []string{"noequals", "=x", "x=", "a/b=c", "x=../y", "x=/abs", "x=..", "[=y"} {
+	for _, in := range []string{"noequals", "=x", "x=", "/a/b=c", "a/../b=c", "../a=c", "a//b=c", "a/=c", "./a=c", "x=../y", "x=/abs", "x=..", "[=y"} {
 		if r, err := ParseRule(in); err == nil {
 			t.Errorf("ParseRule(%q) = %v, want an error", in, r)
 		}
